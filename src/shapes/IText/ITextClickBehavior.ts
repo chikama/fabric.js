@@ -194,6 +194,54 @@ export abstract class ITextClickBehavior<
     const mouseOffset = this.canvas!.getScenePoint(e)
       .transform(invertTransform(this.calcTransformMatrix()))
       .add(new Point(-this._getLeftOffset(), -this._getTopOffset()));
+
+    // Vertical text: swap X/Y logic
+    if ((this as any).isVertical) {
+      let width = 0,
+        charIndex = 0,
+        lineIndex = 0;
+
+      // Find column (line) based on X coordinate (right to left)
+      for (let i = 0; i < this._textLines.length; i++) {
+        const lineHeight = this.getHeightOfLine(i);
+        if (width <= -mouseOffset.x) {
+          width += lineHeight;
+          lineIndex = i;
+          if (i > 0) {
+            charIndex +=
+              this._textLines[i - 1].length + this.missingNewlineOffset(i - 1);
+          }
+        } else {
+          break;
+        }
+      }
+
+      const lineTopOffset = Math.abs(this._getLineLeftOffset(lineIndex));
+      let height = lineTopOffset;
+      const charLength = this._textLines[lineIndex].length;
+      const chars = this.__charBounds[lineIndex];
+
+      // Find character position based on Y coordinate (top to bottom)
+      for (let j = 0; j < charLength; j++) {
+        const charHeight = chars[j].kernedWidth; // In vertical, width becomes height
+        const heightAfter = height + charHeight;
+        if (mouseOffset.y <= heightAfter) {
+          if (
+            Math.abs(mouseOffset.y - heightAfter) <=
+            Math.abs(mouseOffset.y - height)
+          ) {
+            charIndex++;
+          }
+          break;
+        }
+        height = heightAfter;
+        charIndex++;
+      }
+
+      return Math.min(charIndex, this._text.length);
+    }
+
+    // Horizontal text (original logic)
     let height = 0,
       charIndex = 0,
       lineIndex = 0;

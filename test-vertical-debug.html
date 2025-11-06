@@ -1,0 +1,131 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <title>fabric.js 縦書きデバッグ</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        padding: 20px;
+      }
+      canvas {
+        border: 1px solid #ccc;
+      }
+      .debug {
+        margin-top: 20px;
+        font-family: monospace;
+      }
+      .debug div {
+        margin: 5px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>fabric.js 縦書きテキスト デバッグ</h1>
+
+    <canvas id="canvas" width="800" height="600"></canvas>
+
+    <div class="debug">
+      <h3>デバッグ情報:</h3>
+      <div id="mousePos">マウス位置: -</div>
+      <div id="localPos">ローカル座標: -</div>
+      <div id="cursorIndex">カーソル位置: -</div>
+      <div id="charBounds">charBounds: -</div>
+      <div id="lineInfo">Line情報: -</div>
+    </div>
+
+    <script src="./dist/index.js"></script>
+    <script>
+      const canvas = new fabric.Canvas('canvas');
+
+      // 縦書きテキスト
+      const verticalText = new fabric.IText('あいうえお\nかきくけこ', {
+        left: 400,
+        top: 150,
+        fontSize: 40,
+        fill: 'red',
+        isVertical: true,
+        selectable: true,
+        editable: true,
+      });
+
+      canvas.add(verticalText);
+
+      // デバッグ情報表示
+      canvas.on('mouse:move', function (e) {
+        const pointer = canvas.getPointer(e.e);
+        document.getElementById('mousePos').textContent =
+          `マウス位置: x=${pointer.x.toFixed(2)}, y=${pointer.y.toFixed(2)}`;
+
+        if (verticalText.isEditing) {
+          // ローカル座標を計算
+          const transform = verticalText.calcTransformMatrix();
+          const invertedTransform = fabric.util.invertTransform(transform);
+          const localPoint = fabric.util.transformPoint(
+            pointer,
+            invertedTransform,
+          );
+
+          const leftOffset = verticalText._getLeftOffset();
+          const topOffset = verticalText._getTopOffset();
+          const mouseOffset = {
+            x: localPoint.x - leftOffset,
+            y: localPoint.y - topOffset,
+          };
+
+          document.getElementById('localPos').textContent =
+            `ローカル座標: x=${mouseOffset.x.toFixed(2)}, y=${mouseOffset.y.toFixed(2)}`;
+
+          // __charBounds情報を表示
+          if (
+            verticalText.__charBounds &&
+            verticalText.__charBounds.length > 0
+          ) {
+            let charBoundsInfo = '__charBounds:\n';
+            verticalText.__charBounds.forEach((line, lineIdx) => {
+              charBoundsInfo += `  Line ${lineIdx}:\n`;
+              line.forEach((charBound, charIdx) => {
+                if (charBound) {
+                  charBoundsInfo +=
+                    `    [${charIdx}]: left=${charBound.left.toFixed(2)}, ` +
+                    `width=${charBound.width.toFixed(2)}, ` +
+                    `height=${charBound.height.toFixed(2)}, ` +
+                    `kernedWidth=${charBound.kernedWidth.toFixed(2)}\n`;
+                }
+              });
+            });
+            document.getElementById('charBounds').innerHTML =
+              '<pre>' + charBoundsInfo + '</pre>';
+          }
+
+          // Line情報
+          document.getElementById('lineInfo').textContent =
+            `Lines: ${verticalText._textLines.length}, ` +
+            `Width: ${verticalText.width.toFixed(2)}, ` +
+            `Height: ${verticalText.height.toFixed(2)}`;
+        }
+      });
+
+      canvas.on('text:editing:entered', function () {
+        console.log('編集モード開始');
+        console.log('selectionStart:', verticalText.selectionStart);
+        console.log('selectionEnd:', verticalText.selectionEnd);
+      });
+
+      canvas.on('selection:updated', function () {
+        document.getElementById('cursorIndex').textContent =
+          `カーソル位置: start=${verticalText.selectionStart}, end=${verticalText.selectionEnd}`;
+      });
+
+      canvas.on('text:selection:changed', function () {
+        document.getElementById('cursorIndex').textContent =
+          `カーソル位置: start=${verticalText.selectionStart}, end=${verticalText.selectionEnd}`;
+
+        const loc = verticalText.get2DCursorLocation(
+          verticalText.selectionStart,
+        );
+        console.log('2D Cursor Location:', loc);
+      });
+    </script>
+  </body>
+</html>

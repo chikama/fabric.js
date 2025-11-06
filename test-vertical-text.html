@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fabric.js Vertical Text Test</title>
+    <style>
+      body {
+        font-family: sans-serif;
+        padding: 20px;
+      }
+      canvas {
+        border: 1px solid #ccc;
+        margin: 10px;
+      }
+      .container {
+        display: flex;
+        gap: 20px;
+      }
+      .section {
+        flex: 1;
+      }
+      h2 {
+        margin-top: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Fabric.js 縦書きテキスト機能テスト</h1>
+
+    <div class="container">
+      <div class="section">
+        <h2>横書き（通常）</h2>
+        <canvas id="canvas-horizontal" width="400" height="300"></canvas>
+      </div>
+
+      <div class="section">
+        <h2>縦書き（新機能）</h2>
+        <canvas id="canvas-vertical" width="400" height="300"></canvas>
+      </div>
+    </div>
+
+    <script src="dist/index.js"></script>
+    <script>
+      // 横書きキャンバス
+      const canvasH = new fabric.Canvas('canvas-horizontal');
+
+      const textH = new fabric.Text('こんにちは\n世界', {
+        left: 100,
+        top: 100,
+        fontSize: 40,
+        fill: '#000',
+        isVertical: false,
+      });
+
+      canvasH.add(textH);
+      canvasH.renderAll();
+
+      // 縦書きキャンバス
+      const canvasV = new fabric.Canvas('canvas-vertical');
+
+      const textV = new fabric.Text('こんにちは\n世界', {
+        left: 200,
+        top: 50,
+        fontSize: 40,
+        fill: '#000',
+        isVertical: true,
+      });
+
+      canvasV.add(textV);
+      canvasV.renderAll();
+
+      console.log('Horizontal text:', textH);
+      console.log('Vertical text:', textV);
+      console.log('Vertical text dimensions:', {
+        width: textV.width,
+        height: textV.height,
+        isVertical: textV.isVertical,
+        _textLines: textV._textLines,
+        __charBounds: textV.__charBounds,
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Simple Vertical Text Test</title>
+    <style>
+      body {
+        font-family: sans-serif;
+        padding: 20px;
+      }
+      canvas {
+        border: 2px solid #000;
+        margin: 10px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>シンプル縦書きテスト</h1>
+    <canvas id="canvas" width="600" height="400"></canvas>
+
+    <div id="debug"></div>
+
+    <script src="dist/index.js"></script>
+    <script>
+      const canvas = new fabric.Canvas('canvas');
+      const debugDiv = document.getElementById('debug');
+
+      // 簡単な縦書きテキスト
+      const text = new fabric.Text('ABC', {
+        left: 300,
+        top: 100,
+        fontSize: 60,
+        fill: 'red',
+        isVertical: true,
+      });
+
+      canvas.add(text);
+
+      // デバッグ情報を表示
+      const debug = {
+        text: text.text,
+        isVertical: text.isVertical,
+        width: text.width,
+        height: text.height,
+        left: text.left,
+        top: text.top,
+        _textLines: text._textLines,
+        __charBounds: text.__charBounds,
+        visible: text.visible,
+        fill: text.fill,
+      };
+
+      debugDiv.innerHTML = '<pre>' + JSON.stringify(debug, null, 2) + '</pre>';
+      console.log('Text object:', text);
+      console.log('Debug info:', debug);
+
+      // 強制的に再描画
+      canvas.renderAll();
+    </script>
+  </body>
+</html>

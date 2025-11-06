@@ -110,6 +110,7 @@ interface UniqueTextProps {
   direction: CanvasDirection;
   path?: Path;
   textDecorationThickness: number;
+  isVertical: boolean;
 }
 
 export interface SerializedTextProps
@@ -365,6 +366,14 @@ export class FabricText<
   declare direction: CanvasDirection;
 
   /**
+   * Vertical text mode
+   * When true, renders text vertically (top to bottom, right to left columns)
+   * @type {Boolean}
+   * @default false
+   */
+  declare isVertical: boolean;
+
+  /**
    * contains characters bounding boxes
    * This variable is considered to be protected.
    * But for how mixins are implemented right now, we can't leave it private
@@ -469,6 +478,13 @@ export class FabricText<
       this.width = this.path.width;
       this.height = this.path.height;
     } else {
+      // For vertical text, we need to measure lines to populate __charBounds
+      if (this.isVertical) {
+        // Measure all lines to populate __charBounds
+        for (let i = 0, len = this._textLines.length; i < len; i++) {
+          this.measureLine(i);
+        }
+      }
       this.width =
         this.calcTextWidth() || this.cursorWidth || this.MIN_TEXT_WIDTH;
       this.height = this.calcTextHeight();
@@ -665,6 +681,15 @@ export class FabricText<
    * @return {Number} Maximum width of Text object
    */
   calcTextWidth(): number {
+    if (this.isVertical) {
+      // Vertical text: width is determined by number of columns (lines)
+      // Each column has a width of fontSize, plus spacing between columns
+      const numColumns = this._textLines.length;
+      const columnWidth = this.fontSize;
+      const columnSpacing = this.fontSize * 0.5;
+      return numColumns * columnWidth + (numColumns - 1) * columnSpacing;
+    }
+
     let maxWidth = this.getLineWidth(0);
 
     for (let i = 1, len = this._textLines.length; i < len; i++) {
@@ -1038,6 +1063,19 @@ export class FabricText<
    * Calculate text box height
    */
   calcTextHeight() {
+    if (this.isVertical) {
+      // Vertical text: height is determined by the longest column
+      let maxHeight = 0;
+      for (let i = 0, len = this._textLines.length; i < len; i++) {
+        const line = this._textLines[i];
+        // Calculate height based on number of characters in the column
+        // For vertical text, each character takes fontSize height
+        const columnHeight = line.length * this.fontSize;
+        maxHeight = Math.max(maxHeight, columnHeight);
+      }
+      return maxHeight || this.fontSize;
+    }
+
     let height = 0;
     for (let i = 0, len = this._textLines.length; i < len; i++) {
       height +=
@@ -1072,20 +1110,51 @@ export class FabricText<
     method: 'fillText' | 'strokeText',
   ) {
     ctx.save();
-    let lineHeights = 0;
-    const left = this._getLeftOffset(),
-      top = this._getTopOffset();
-    for (let i = 0, len = this._textLines.length; i < len; i++) {
-      this._renderTextLine(
-        method,
-        ctx,
-        this._textLines[i],
-        left + this._getLineLeftOffset(i),
-        top + lineHeights + this.getHeightOfLineImpl(i),
-        i,
-      );
-      lineHeights += this.getHeightOfLine(i);
+
+    if (this.isVertical) {
+      // Vertical text: render columns from right to left
+      const top = this._getTopOffset();
+      const columnWidth = this.fontSize;
+      const columnSpacing = this.fontSize * 0.5;
+
+      // Calculate starting position (rightmost column position)
+      // Start from right edge and move left
+      const rightEdge = this.width / 2;
+
+      // Each line becomes a vertical column, rendered from right to left
+      for (let i = 0, len = this._textLines.length; i < len; i++) {
+        // Position each column: right to left
+        // First column (i=0) at rightmost, then move left
+        const columnLeft =
+          rightEdge - columnWidth / 2 - i * (columnWidth + columnSpacing);
+
+        this._renderTextLine(
+          method,
+          ctx,
+          this._textLines[i],
+          columnLeft,
+          top,
+          i,
+        );
+      }
+    } else {
+      // Horizontal text: original logic
+      let lineHeights = 0;
+      const left = this._getLeftOffset(),
+        top = this._getTopOffset();
+      for (let i = 0, len = this._textLines.length; i < len; i++) {
+        this._renderTextLine(
+          method,
+          ctx,
+          this._textLines[i],
+          left + this._getLineLeftOffset(i),
+          top + lineHeights + this.getHeightOfLineImpl(i),
+          i,
+        );
+        lineHeights += this.getHeightOfLine(i);
+      }
     }
+
     ctx.restore();
   }
 
@@ -1139,6 +1208,12 @@ export class FabricText<
     top: number,
     lineIndex: number,
   ) {
+    // Vertical text rendering mode
+    if (this.isVertical) {
+      this._renderCharsVertical(method, ctx, line, left, top, lineIndex);
+      return;
+    }
+
     const isJustify = this.textAlign.includes(JUSTIFY),
       path = this.path,
       shortCut =
@@ -1229,6 +1304,51 @@ export class FabricText<
         boxWidth = 0;
       }
     }
+    ctx.restore();
+  }
+
+  /**
+   * Render characters in vertical mode (top to bottom, right to left columns)
+   * @private
+   */
+  _renderCharsVertical(
+    method: 'fillText' | 'strokeText',
+    ctx: CanvasRenderingContext2D,
+    line: Array<any>,
+    left: number,
+    top: number,
+    lineIndex: number,
+  ) {
+    ctx.save();
+    ctx.textAlign = CENTER;
+    ctx.textBaseline = 'top'; // Changed from 'alphabetic' to 'top'
+
+    let currentTop = top;
+    const charSpacingPx = this._getWidthOfCharSpacing();
+
+    for (let i = 0, len = line.length; i < len; i++) {
+      const char = line[i];
+
+      // Check if charBounds exists for this line
+      if (!this.__charBounds || !this.__charBounds[lineIndex]) {
+        continue;
+      }
+
+      const charBox = this.__charBounds[lineIndex][i];
+
+      if (!charBox) {
+        continue;
+      }
+
+      // Render each character
+      // Adjust vertical position to account for font rendering
+      const adjustedTop = currentTop + charBox.height * 0.2; // Adjust baseline
+      this._renderChar(method, ctx, lineIndex, i, char, left, adjustedTop);
+
+      // Move to next character position (downward)
+      currentTop += charBox.height + charSpacingPx;
+    }
+
     ctx.restore();
   }
 

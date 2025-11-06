@@ -28,6 +28,7 @@ export const textLayoutProperties: string[] = [
   'pathStartOffset',
   'pathSide',
   'pathAlign',
+  'isVertical',
 ];
 
 export const additionalProps = [
@@ -91,6 +92,7 @@ export const textDefaultValues: Partial<TClassProperties<FabricText>> = {
   charSpacing: 0,
   deltaY: 0,
   direction: 'ltr',
+  isVertical: false,
   CACHE_FONT_SIZE: 400,
   MIN_TEXT_WIDTH: 2,
   // Text magic numbers

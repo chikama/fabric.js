@@ -504,6 +504,49 @@ export class IText<
       leftOffset = 0;
     const { charIndex, lineIndex } = this.get2DCursorLocation(index);
 
+    // Vertical text: completely different calculation
+    if ((this as any).isVertical) {
+      // In vertical text:
+      // - Each "line" is actually a vertical column
+      // - Columns are arranged from right to left
+      // - Characters within a column go from top to bottom
+
+      // Calculate horizontal offset (which column we're in)
+      const columnWidth = this.fontSize;
+      const columnSpacing = this.fontSize * 0.5;
+
+      // leftOffset: distance from center to this column left edge
+      // Start from right edge and move left for each column
+      const rightEdge = this.width / 2;
+      // Calculate column center position (matches Text.ts rendering)
+      const columnCenter =
+        rightEdge - columnWidth / 2 - lineIndex * (columnWidth + columnSpacing);
+      // Cursor should be at the left edge of the column
+      leftOffset = columnCenter - columnWidth / 2;
+
+      // Calculate vertical offset (position within the column)
+      // Characters go from top to bottom
+      // Must match the rendering in Text.ts _renderCharsVertical
+      topOffset = 0;
+      const charSpacingPx = this._getWidthOfCharSpacing();
+      for (let i = 0; i < charIndex; i++) {
+        const bound = this.__charBounds[lineIndex][i];
+        if (bound) {
+          // Use height (not kernedWidth) to match rendering
+          topOffset += bound.height + charSpacingPx;
+        }
+      }
+
+      // Add baseline adjustment to match rendering (0.2 factor in Text.ts)
+      const baselineAdjustment = this.fontSize * 0.2;
+
+      return {
+        left: leftOffset,
+        top: topOffset + baselineAdjustment,
+      };
+    }
+
+    // Horizontal text (original logic)
     for (let i = 0; i < lineIndex; i++) {
       topOffset += this.getHeightOfLine(i);
     }
@@ -578,12 +621,27 @@ export class IText<
       charHeight = this.getValueOfPropertyAt(lineIndex, charIndex, 'fontSize'),
       multiplier = this.getObjectScaling().x * this.canvas!.getZoom(),
       cursorWidth = this.cursorWidth / multiplier,
-      dy = this.getValueOfPropertyAt(lineIndex, charIndex, 'deltaY'),
-      topOffset =
-        boundaries.topOffset +
-        ((1 - this._fontSizeFraction) * this.getHeightOfLine(lineIndex)) /
-          this.lineHeight -
-        charHeight * (1 - this._fontSizeFraction);
+      dy = this.getValueOfPropertyAt(lineIndex, charIndex, 'deltaY');
+
+    // Vertical text: swap cursor dimensions
+    if ((this as any).isVertical) {
+      return {
+        color:
+          this.cursorColor ||
+          (this.getValueOfPropertyAt(lineIndex, charIndex, 'fill') as string),
+        opacity: this._currentCursorOpacity,
+        left: boundaries.leftOffset + dy, // In vertical mode, leftOffset is already absolute from center
+        top: boundaries.top + boundaries.topOffset - cursorWidth / 2,
+        width: charHeight, // horizontal cursor in vertical text
+        height: cursorWidth,
+      };
+    }
+
+    const topOffset =
+      boundaries.topOffset +
+      ((1 - this._fontSizeFraction) * this.getHeightOfLine(lineIndex)) /
+        this.lineHeight -
+      charHeight * (1 - this._fontSizeFraction);
 
     return {
       color:
@@ -670,6 +728,72 @@ export class IText<
       startChar = start.charIndex < 0 ? 0 : start.charIndex,
       endChar = end.charIndex < 0 ? 0 : end.charIndex;
 
+    // Vertical text selection rendering
+    if ((this as any).isVertical) {
+      const columnWidth = this.fontSize;
+      const columnSpacing = this.fontSize * 0.5;
+      const rightEdge = this.width / 2;
+      const charSpacingPx = this._getWidthOfCharSpacing();
+      const baselineAdjustment = this.fontSize * 0.2;
+
+      for (let i = startLine; i <= endLine; i++) {
+        let boxStartY = 0;
+        let boxEndY = 0;
+
+        // Calculate selection start and end positions within the column
+        // Must match rendering in Text.ts _renderCharsVertical
+        if (i === startLine) {
+          // Calculate Y position for start character
+          for (let j = 0; j < startChar; j++) {
+            const bound = this.__charBounds[startLine][j];
+            if (bound) {
+              // Use height (not kernedWidth) to match rendering
+              boxStartY += bound.height + charSpacingPx;
+            }
+          }
+        }
+
+        if (i >= startLine && i < endLine) {
+          // Full column selection
+          const lineLength = this._textLines[i].length;
+          for (let j = 0; j < lineLength; j++) {
+            const bound = this.__charBounds[i][j];
+            if (bound) {
+              // Use height (not kernedWidth) to match rendering
+              boxEndY += bound.height + charSpacingPx;
+            }
+          }
+        } else if (i === endLine) {
+          // Calculate Y position for end character
+          if (endChar === 0) {
+            boxEndY = 0;
+          } else {
+            for (let j = 0; j < endChar; j++) {
+              const bound = this.__charBounds[endLine][j];
+              if (bound) {
+                // Use height (not kernedWidth) to match rendering
+                boxEndY += bound.height + charSpacingPx;
+              }
+            }
+          }
+        }
+
+        // Calculate X position (column position)
+        const columnCenter =
+          rightEdge - columnWidth / 2 - i * (columnWidth + columnSpacing);
+        // Selection should be at the left edge of the column
+        const drawLeft = columnCenter - columnWidth / 2;
+        const drawTop = boundaries.top + boxStartY + baselineAdjustment;
+        const drawWidth = columnWidth;
+        const drawHeight = boxEndY - boxStartY;
+
+        ctx.fillStyle = this.selectionColor;
+        ctx.fillRect(drawLeft, drawTop, drawWidth, drawHeight);
+      }
+      return;
+    }
+
+    // Horizontal text selection rendering (original logic)
     for (let i = startLine; i <= endLine; i++) {
       const lineOffset = this._getLineLeftOffset(i) || 0;
       let lineHeight = this.getHeightOfLine(i),

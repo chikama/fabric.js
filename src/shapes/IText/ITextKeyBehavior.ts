@@ -349,6 +349,45 @@ export abstract class ITextKeyBehavior<
    * @return {Number}
    */
   getDownCursorOffset(e: KeyboardEvent, isRight: boolean): number {
+    // In vertical mode, Down means moving to next line (column)
+    if ((this as any).isVertical) {
+      const selectionProp = this._getSelectionForOffset(e, isRight),
+        cursorLocation = this.get2DCursorLocation(selectionProp),
+        lineIndex = cursorLocation.lineIndex;
+
+      // if on last line (leftmost column), cannot move down (left)
+      if (lineIndex === this._textLines.length - 1) {
+        if (e.metaKey || e.keyCode === 34) {
+          // jump to end of text with meta/page down
+          return this._text.length - selectionProp;
+        }
+        // no more lines to move to
+        return 0;
+      }
+
+      const charIndex = cursorLocation.charIndex;
+      const nextLineLength = this._textLines[lineIndex + 1].length;
+
+      // Move to the same character position in the next line (column)
+      // or to the end of next line if it's shorter
+      const nextCharIndex = Math.min(charIndex, nextLineLength);
+
+      // In vertical mode:
+      // Need to skip to next line (left column) at same char position
+      const currentLineCharsAfterCursor =
+        this._textLines[lineIndex].length - charIndex;
+      const nextLineCharsToTarget = nextCharIndex;
+
+      // Need to account for newline character between lines
+      const offset =
+        currentLineCharsAfterCursor +
+        nextLineCharsToTarget +
+        1 +
+        this.missingNewlineOffset(lineIndex);
+
+      return offset;
+    }
+
     const selectionProp = this._getSelectionForOffset(e, isRight),
       cursorLocation = this.get2DCursorLocation(selectionProp),
       lineIndex = cursorLocation.lineIndex;
@@ -394,6 +433,42 @@ export abstract class ITextKeyBehavior<
    * @return {Number}
    */
   getUpCursorOffset(e: KeyboardEvent, isRight: boolean): number {
+    // In vertical mode, Up means moving to previous line (column)
+    if ((this as any).isVertical) {
+      const selectionProp = this._getSelectionForOffset(e, isRight),
+        cursorLocation = this.get2DCursorLocation(selectionProp),
+        lineIndex = cursorLocation.lineIndex;
+
+      // if on first line (rightmost column), cannot move up (right)
+      if (lineIndex === 0) {
+        if (e.metaKey || e.keyCode === 33) {
+          // jump to start of text with meta/page up
+          return -selectionProp;
+        }
+        // no more lines to move to
+        return 0;
+      }
+
+      const charIndex = cursorLocation.charIndex;
+      const prevLineLength = this._textLines[lineIndex - 1].length;
+
+      // Move to the same character position in the previous line (column)
+      // or to the end of previous line if it's shorter
+      const prevCharIndex = Math.min(charIndex, prevLineLength);
+
+      // In vertical mode:
+      // Need to go back to previous line (right column) at same char position
+      const currentLineLength = this._textLines[lineIndex].length;
+      const missingNewlineOffset = this.missingNewlineOffset(lineIndex - 1);
+
+      // Calculate negative offset to go back
+      // Need to account for newline character between lines
+      const offset =
+        -(currentLineLength - prevCharIndex) - (1 - missingNewlineOffset);
+
+      return offset;
+    }
+
     const selectionProp = this._getSelectionForOffset(e, isRight),
       cursorLocation = this.get2DCursorLocation(selectionProp),
       lineIndex = cursorLocation.lineIndex;
@@ -455,6 +530,18 @@ export abstract class ITextKeyBehavior<
    * @param {KeyboardEvent} e Event object
    */
   moveCursorDown(e: KeyboardEvent) {
+    // In vertical mode, down moves to next character (like right in horizontal)
+    if ((this as any).isVertical) {
+      if (
+        this.selectionStart >= this._text.length &&
+        this.selectionEnd >= this._text.length
+      ) {
+        return;
+      }
+      this._moveCursorLeftOrRight('Right', e);
+      return;
+    }
+
     if (
       this.selectionStart >= this._text.length &&
       this.selectionEnd >= this._text.length
@@ -469,6 +556,15 @@ export abstract class ITextKeyBehavior<
    * @param {KeyboardEvent} e Event object
    */
   moveCursorUp(e: KeyboardEvent) {
+    // In vertical mode, up moves to previous character (like left in horizontal)
+    if ((this as any).isVertical) {
+      if (this.selectionStart === 0 && this.selectionEnd === 0) {
+        return;
+      }
+      this._moveCursorLeftOrRight('Left', e);
+      return;
+    }
+
     if (this.selectionStart === 0 && this.selectionEnd === 0) {
       return;
     }
@@ -540,6 +636,18 @@ export abstract class ITextKeyBehavior<
    * @param {KeyboardEvent} e Event object
    */
   moveCursorLeft(e: KeyboardEvent) {
+    // In vertical mode, left moves to next line/column (like down in horizontal)
+    if ((this as any).isVertical) {
+      if (
+        this.selectionStart >= this._text.length &&
+        this.selectionEnd >= this._text.length
+      ) {
+        return;
+      }
+      this._moveCursorUpOrDown('Down', e);
+      return;
+    }
+
     if (this.selectionStart === 0 && this.selectionEnd === 0) {
       return;
     }
@@ -628,6 +736,15 @@ export abstract class ITextKeyBehavior<
    * @param {KeyboardEvent} e Event object
    */
   moveCursorRight(e: KeyboardEvent) {
+    // In vertical mode, right moves to previous line/column (like up in horizontal)
+    if ((this as any).isVertical) {
+      if (this.selectionStart === 0 && this.selectionEnd === 0) {
+        return;
+      }
+      this._moveCursorUpOrDown('Up', e);
+      return;
+    }
+
     if (
       this.selectionStart >= this._text.length &&
       this.selectionEnd >= this._text.length
